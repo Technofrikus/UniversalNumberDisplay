@@ -1,0 +1,129 @@
+# UniversalNumberDisplay – Plan
+
+Ein analoges Zeigerinstrument (0–5 V) zeigt Werte vom Mac an.
+
+## Machbarkeit
+
+Gut machbar: ein Arduino Nano, das Instrument, zwei Drähte und überschaubare Software.
+
+Der Nano gibt 5 V aus. Die Spannung wird per PWM erzeugt: Das Signal schaltet schnell ein und aus, der träge Zeiger zeigt den Mittelwert.
+
+## Hardware
+
+### Board: Arduino Nano (klassisch, ATmega328P)
+
+- 5-V-Logik: kein Pegelwandler nötig
+- PWM an D9 über Timer1 mit hoher Auflösung (statt der 8 Bit von `analogWrite`)
+- Gilt nicht für Nano 33 IoT, Nano 33 BLE und Nano ESP32, die arbeiten mit 3,3 V
+- ESP32-C3 bleibt die Alternative, falls später WLAN gewünscht ist (dann mit Pegelwandler 74AHCT125)
+
+```
+Nano D9  ──> Voltmeter +
+Nano GND ──> Voltmeter −
+```
+
+Strom kommt über das USB-Kabel vom Mac.
+
+### Kalibrierung und die 5 V am USB
+
+Beim Nano liegt zwischen USB und 5 V eine Schutzdiode. Über USB sind es deshalb oft nur etwa 4,6–4,8 V, der Zeiger erreicht den Endausschlag dann nicht ganz. Möglichkeiten:
+
+- Die Skala passend drucken: 100 % liegt etwas vor dem Endausschlag (empfohlen)
+- Den Nano zusätzlich über VIN mit 7–12 V versorgen
+- Den Vorwiderstand im Instrument leicht anpassen
+
+Die Firmware bekommt eine Kalibriertabelle (0, 25, 50, 75, 100 %).
+
+Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der Originalskala.
+
+## Schnittstelle Mac → Nano
+
+- **USB-Seriell**, 115200 Baud: keine WLAN-Einrichtung, das Kabel versorgt den Nano.
+- **Prozent statt Volt** (0,0–100,0), eine Zeile pro Wert: `42.5\n`, Antwort `OK 42.5` oder `ERR`
+- `g<ms>\n` setzt die Glättung (0–2000 ms), gilt bis zum Neustart des Nano
+- Beim Öffnen des Ports startet der Nano neu und meldet `READY`
+- Die Firmware kennt nur Prozent und Kalibrierung. Einheiten und Skalen kennt nur der Mac.
+
+## Firmware (vorhanden: `firmware/firmware.ino`)
+
+- Zeile lesen, auf 0–100 begrenzen, Ungültiges ignorieren
+- Kalibrierung anwenden, PWM setzen
+- Zeiger sanft zum Zielwert führen
+- Ohne neuen Wert seit 30 s: Zeiger auf 0 (man sieht, dass nichts mehr kommt)
+
+## Mac-App (Swift, SwiftUI)
+
+### Rahmen
+
+- Menüleisten-App ohne Dock-Symbol (`MenuBarExtra`, `LSUIElement`)
+- Ohne App-Sandbox: liest Schlüsselbund und `~/.claude`, startet `claude`
+- Signiert mit eigenem Zertifikat (Developer ID, Vorschlag)
+- Projekt wird mit XcodeGen erzeugt
+- Löst `claude-usage.5m.sh` in SwiftBar ab; das Skript läuft bis dahin weiter
+- Menüleiste zeigt wie bisher `Session%/Woche%`
+
+### Einstellungen
+
+- Aktive Datenquelle; Einstellungen jeder Quelle bleiben beim Umschalten erhalten
+- Welcher Wert der Quelle den Zeiger steuert (z. B. 5 Stunden oder Woche)
+- Glättung des Zeigers beim Umschalten
+- Updateintervall je Quelle: „Automatisch“ oder fest
+- Geheimnisse (API-Keys) im Schlüsselbund, alles andere in `UserDefaults`
+
+### Datenquellen (Plugin-Prinzip)
+
+Keine nachladbaren Plugins. Jede Quelle ist eine Swift-Datei, die ein gemeinsames Protokoll erfüllt und in einer Liste eingetragen wird.
+
+```swift
+protocol DataSource {
+    var id: String { get }
+    var name: String { get }
+    var settingsFields: [SettingField] { get }   // daraus entsteht die Einstellungsseite
+    var minimumInterval: Duration { get }
+    func fetch(_ settings: SourceSettings) async throws -> [Metric]
+}
+
+struct Metric {
+    let id: String          // "session", "week", "download"
+    let label: String
+    let value: Double
+    let range: ClosedRange<Double>   // entspricht 0–100 % am Zeiger
+    let resetsAt: Date?
+}
+```
+
+Die App kümmert sich für alle Quellen gemeinsam um Takt, Wartezeiten, Cache, Umrechnung (linear/log), Anzeige und Nano. Eine Quelle „Befehl ausführen, Zahl lesen“ kann später eigene Skripte ohne Neubau anbinden.
+
+Reihenfolge: Claude, dann OpenAI, Google (Antigravity, `agy usage --json`), OpenRouter, Systemwerte (Download, CPU, RAM), lokale Claude-Tokens.
+
+### Claude-Abfrage
+
+Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei übernommenem Code Lizenzhinweis beilegen).
+
+- Token aus dem Schlüsselbund (`Claude Code-credentials`), `GET https://api.anthropic.com/api/oauth/usage` mit `anthropic-beta: oauth-2025-04-20` (undokumentiert, kann sich ändern)
+- Nach „429“ die Wartezeit aus `Retry-After` befolgen, sonst 5 Minuten, bei Wiederholung länger; über Neustarts merken
+- Takt „Automatisch“: etwa 5 Minuten, solange sich `~/.claude/projects/` ändert, sonst seltener (auszuprobieren)
+- Nach dem Zurücksetzen eines Fensters sofort neu fragen
+- Token abgelaufen: `claude` mit `/status` starten (noch zu prüfen: erneuert es zuverlässig, ohne Kontingent zu verbrauchen?), ersatzweise `claude -p "ping"`
+- Das Programm erneuert Tokens nie selbst
+
+### Zeiger
+
+- Die App sendet den letzten Wert alle 10 s erneut, unabhängig vom Abfrageintervall
+- Port selbst finden, nach Abziehen und Ruhezustand neu verbinden
+
+## Schritte
+
+1. ~~Instrument prüfen, Firmware schreiben, Testwerkzeug (`tools/zeiger.py`)~~
+2. **Kalibrieren** (`CAL` in der Firmware steht noch auf linear).
+3. App-Gerüst: Menüleiste, Einstellungen, Verbindung zum Nano.
+4. Claude-Quelle.
+5. Weitere Quellen.
+6. Komfort: Autostart, druckbare Skalen, Gehäuse.
+
+## Offene Punkte
+
+- Welches Instrument ist es (Typ, Aufdruck)?
+- Was bedeutet „Glättung beim Umschalten“ genau?
+- Verhalten bei Fehlern: letzten Wert halten (Vorschlag) oder Zeiger auf 0?
+- Was sind 100 % bei OpenRouter (Tagesbudget oder Guthaben)?

@@ -32,6 +32,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Schedule.next(lastFetch: now, interval: 300, resets: [now + 100], blockedUntil: now + 900, now: now), now + 900)
     }
 
+    func testRemaining() {
+        XCTAssertEqual(Schedule.remaining(until: now + 2 * 86400 + 5 * 3600, from: now), "2d 5h")
+        XCTAssertEqual(Schedule.remaining(until: now + 3 * 3600 + 720, from: now), "3h 12m")
+        XCTAssertEqual(Schedule.remaining(until: now - 60, from: now), "0m")
+    }
+
     func testBackoff() {
         XCTAssertEqual(Schedule.backoff(retryAfter: 42, attempt: 3), 42)
         XCTAssertEqual(Schedule.backoff(retryAfter: nil, attempt: 1), 300)

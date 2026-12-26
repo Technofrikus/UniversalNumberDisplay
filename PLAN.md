@@ -64,11 +64,12 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 
 ### Einstellungen
 
-- Aktive Datenquelle; Einstellungen jeder Quelle bleiben beim Umschalten erhalten
-- Welcher Wert der Quelle den Zeiger steuert (bei Claude: 5 Stunden oder Woche, Standard ist die Woche)
-- Glättung des Zeigers: Auswahl „Sehr ruhig“, „Mittel“ oder „Schnell“ (siehe Zeiger)
-- Updateintervall je Quelle: „Automatisch“ oder fest
-- Geheimnisse (API-Keys) im Schlüsselbund, alles andere in `UserDefaults`
+- Reiter **Zeiger**: was für alle Quellen gilt (aktive Quelle, Anschluss, Glättung)
+- Reiter **Datenquellen**: links die Quellen, rechts die Seite der ausgewählten, auch wenn sie nicht aktiv ist
+- Jede Quellenseite: Zeigerwert (bei Claude 5 Stunden oder Woche, Standard Woche), Abfragetakt nur bei abgefragten Quellen, dazu eigene Abschnitte, die die Quelle selbst beschreibt (`settingsSections`)
+- Einstellungen jeder Quelle bleiben beim Umschalten erhalten
+- Glättung: Auswahl „Sehr ruhig“, „Mittel“ oder „Schnell“ (siehe Zeiger)
+- Geheimnisse (API-Keys) im Schlüsselbund (noch nicht gebraucht), alles andere in `UserDefaults`
 
 ### Datenquellen (Plugin-Prinzip)
 
@@ -78,7 +79,7 @@ Keine nachladbaren Plugins. Jede Quelle ist eine Swift-Datei, die ein gemeinsame
 protocol DataSource {
     var id: String { get }
     var name: String { get }
-    var settingsFields: [SettingField] { get }   // daraus entsteht die Einstellungsseite
+    var settingsSections: [SettingSection] { get } // eigene Abschnitte der Einstellungsseite
     var minimumInterval: Duration { get }
     func fetch(_ settings: SourceSettings) async throws -> [Metric]
 }
@@ -123,11 +124,11 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 ## Schritte
 
 1. ~~Instrument prüfen, Firmware schreiben, Testwerkzeug (`tools/zeiger.py`)~~
-2. **Kalibrieren** (`CAL` in der Firmware steht noch auf linear).
-3. App-Gerüst: Menüleiste, Einstellungen, Verbindung zum Nano.
-4. Claude-Quelle.
+2. ~~Kalibrieren~~: gedruckte Skala am Gerät angepasst, `CAL` bleibt linear.
+3. ~~App-Gerüst: Menüleiste, Einstellungen, Verbindung zum Nano.~~
+4. ~~Claude-Quelle~~ (Token-Erneuerung noch im Betrieb zu prüfen).
 5. Weitere Quellen.
-6. Komfort: Autostart, druckbare Skalen, Gehäuse.
+6. Komfort: Autostart, Gehäuse.
 
 ## Offene Punkte
 

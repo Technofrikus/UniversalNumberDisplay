@@ -10,7 +10,7 @@ struct MenuView: View {
         if let error = model.state.error {
             Text("⚠️ \(error)")
         }
-        if let next = model.nextFetch, model.source.minimumInterval >= 60 {
+        if let next = model.nextFetch, model.source.isPolled {
             Text("Nächste Abfrage: \(next.formatted(date: .omitted, time: .shortened))")
         }
         Text(nanoText)
@@ -32,7 +32,7 @@ struct MenuView: View {
     private func line(_ metric: Metric) -> String {
         var text = "\(metric.label): \(Int(metric.percent.rounded())) %"
         if let reset = metric.resetsAt, reset > Date() {
-            text += " – zurück \(reset.formatted(.relative(presentation: .numeric)))"
+            text += " – Reset in \(Schedule.remaining(until: reset, from: Date()))"
         }
         return text
     }

@@ -10,13 +10,19 @@ struct ClaudeSource: DataSource {
         [FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")]
     }
 
+    let settingsSections = [SettingSection(
+        title: "Login",
+        footer: "Nutzt den Login von Claude Code. Ist er abgelaufen, erneuert Claude Code ihn selbst über /status. Der Ersatzweg schickt einen kurzen Prompt und verbraucht etwas Kontingent.",
+        fields: [SettingField(key: "ping", label: "Ersatzweg mit Prompt erlauben", kind: .toggle(default: true))])]
+
     func fetch(_ settings: SourceSettings) async throws -> [Metric] {
         guard var token = await Self.token() else {
             throw SourceError.failed("Kein Claude-Code-Login im Schlüsselbund")
         }
         var (data, response) = try await Self.request(token)
         if response.statusCode == 401 {
-            guard let fresh = await ClaudeTokenRefresh.run(replacing: token) else {
+            guard let fresh = await ClaudeTokenRefresh.run(
+                replacing: token, allowPing: settings.flag("ping", default: true)) else {
                 throw SourceError.failed("Token abgelaufen, Erneuern fehlgeschlagen")
             }
             token = fresh

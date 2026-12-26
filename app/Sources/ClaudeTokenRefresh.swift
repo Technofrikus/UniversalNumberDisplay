@@ -4,7 +4,7 @@ import Foundation
 enum ClaudeTokenRefresh {
     private static let flags = ["--settings", #"{"disableAllHooks":true}"#, "--strict-mcp-config"]
 
-    static func run(replacing old: String) async -> String? {
+    static func run(replacing old: String, allowPing: Bool) async -> String? {
         guard let claude = binary else { return nil }
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "UniversalNumberDisplay/claude")
@@ -13,6 +13,7 @@ enum ClaudeTokenRefresh {
         await status(claude, in: directory)
         if let token = await ClaudeSource.token(), token != old { return token }
 
+        guard allowPing else { return nil }
         _ = await Subprocess.run(claude, ["-p", "ping", "--model", "haiku"] + flags,
                                  directory: directory, timeout: 60)
         if let token = await ClaudeSource.token(), token != old { return token }

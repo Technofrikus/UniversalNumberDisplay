@@ -34,6 +34,14 @@ enum Schedule {
         return min(300 * pow(2, Double(max(attempt, 1) - 1)), 3600)
     }
 
+    /// Restzeit wie im SwiftBar-Skript: „2d 5h“, „3h 12m“, „8m“.
+    static func remaining(until date: Date, from now: Date) -> String {
+        let minutes = max(Int(date.timeIntervalSince(now) / 60), 0)
+        let (days, hours, rest) = (minutes / 1440, minutes / 60 % 24, minutes % 60)
+        if days > 0 { return "\(days)d \(hours)h" }
+        return hours > 0 ? "\(hours)h \(rest)m" : "\(rest)m"
+    }
+
     static func latestModification(in directories: [URL]) -> Date? {
         var latest: Date?
         for directory in directories {

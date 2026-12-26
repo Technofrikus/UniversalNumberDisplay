@@ -46,20 +46,24 @@ final class AppModel {
     var source: any DataSource {
         SourceRegistry.all.first { $0.id == activeID } ?? SourceRegistry.all[0]
     }
-    var state: SourceState { states[source.id] ?? SourceState() }
+    var state: SourceState { state(of: source) }
+    func state(of source: any DataSource) -> SourceState { states[source.id] ?? SourceState() }
 
+    func metricID(of source: any DataSource) -> String { metricIDs[source.id] ?? source.defaultMetricID }
+    func setMetricID(_ id: String, of source: any DataSource) { metricIDs[source.id] = id }
     var metricID: String {
-        get { metricIDs[source.id] ?? source.defaultMetricID }
-        set { metricIDs[source.id] = newValue }
+        get { metricID(of: source) }
+        set { setMetricID(newValue, of: source) }
     }
-    var interval: Double {
-        get { intervals[source.id] ?? 0 }
-        set { intervals[source.id] = newValue }
-    }
-    func setting(_ key: String) -> String? { settings[source.id]?[key] }
-    func setSetting(_ key: String, _ value: String) {
+
+    func interval(of source: any DataSource) -> Double { intervals[source.id] ?? 0 }
+    func setInterval(_ value: Double, of source: any DataSource) { intervals[source.id] = value }
+
+    func setting(_ key: String, of source: any DataSource) -> String? { settings[source.id]?[key] }
+    func setSetting(_ key: String, _ value: String, of source: any DataSource) {
         settings[source.id, default: [:]][key] = value
-        settingsChanged = true
+        // Abgefragte Quellen warten auf ihren Takt, sonst droht „429“.
+        if source.id == self.source.id, !source.isPolled { settingsChanged = true }
     }
 
     var metric: Metric? {
@@ -115,12 +119,13 @@ final class AppModel {
             settingsChanged = false
             return await fetch()
         }
-        if interval == 0, now.timeIntervalSince(activityChecked) >= 60 {
+        let fixed = interval(of: source)
+        if fixed == 0, now.timeIntervalSince(activityChecked) >= 60 {
             activityChecked = now
             let directories = source.activityDirectories
             lastActivity = await Task.detached { Schedule.latestModification(in: directories) }.value
         }
-        let wait = Schedule.interval(fixed: interval, minimum: source.minimumInterval,
+        let wait = Schedule.interval(fixed: fixed, minimum: source.minimumInterval,
                                      lastActivity: lastActivity, now: now)
         let next = Schedule.next(lastFetch: state.lastFetch, interval: wait,
                                  resets: state.metrics.compactMap(\.resetsAt),

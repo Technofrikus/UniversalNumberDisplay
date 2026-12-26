@@ -2,7 +2,7 @@
 """Testwerkzeug fuer den Zeiger.
 
   zeiger.py             Werte eintippen (Prozent), Ende mit Strg-D
-  zeiger.py 42.5        einen Wert halten, Ende mit Strg-C
+  zeiger.py 42.5        einen Wert setzen (bleibt stehen)
   zeiger.py demo        0-25-50-75-100 und zurueck
 
 Port ueber die Umgebungsvariable ZEIGER_PORT aendern.
@@ -34,11 +34,7 @@ def main():
                 time.sleep(3)
         elif arg is not None:
             print(send(nano, arg))
-            while True:  # Wert vor Ablauf des Timeouts erneuern
-                time.sleep(5)
-                send(nano, arg)
         else:
-            # Hinweis: nach 30 s ohne Eingabe geht der Zeiger auf 0
             while True:
                 print(send(nano, input("Prozent> ").strip()))
 

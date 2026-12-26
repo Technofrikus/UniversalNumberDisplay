@@ -3,11 +3,11 @@
 //
 // Seriell, 115200 Baud, eine Zeile pro Wert: Prozent 0..100, z. B. "42.5"
 // Antwort: "OK 42.5" oder "ERR"
+// Der letzte Wert bleibt stehen, bis ein neuer kommt.
 // Glaettung zum Ausprobieren: "g150" (Zeitkonstante in ms, 0 = Sprung)
 
 const uint8_t METER_PIN = 9;                // OC1A, Timer1
 const uint16_t PWM_TOP = 16383;             // 14 Bit, ca. 977 Hz
-const unsigned long TIMEOUT_MS = 30000;     // ohne neuen Wert zurueck auf 0
 const unsigned long STEP_MS = 10;           // Takt der Zeigerbewegung
 
 // Kalibrierung: PWM-Aussteuerung (%) fuer die Anzeige 0, 25, 50, 75, 100 %
@@ -17,7 +17,6 @@ float target = 0;
 float stage = 0;                            // Zwischenstufe der Glaettung
 float shown = 0;
 float smoothingMs = 300;                    // je Stufe, gilt bis zum Neustart
-unsigned long lastValue = 0;
 unsigned long lastStep = 0;
 
 char line[16];
@@ -47,7 +46,6 @@ void handleLine() {
     return;
   }
   target = constrain(value, 0.0, 100.0);
-  lastValue = millis();
   Serial.print(F("OK "));
   Serial.println(target, 1);
 }
@@ -82,8 +80,6 @@ void loop() {
   }
 
   unsigned long now = millis();
-  if (now - lastValue > TIMEOUT_MS) target = 0;
-
   if (now - lastStep >= STEP_MS) {
     lastStep = now;
     // Zwei Stufen hintereinander: die Bewegung faehrt weich an und weich aus

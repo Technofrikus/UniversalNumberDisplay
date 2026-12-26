@@ -49,7 +49,7 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 - Zeile lesen, auf 0–100 begrenzen, Ungültiges ignorieren
 - Kalibrierung anwenden, PWM setzen
 - Zeiger sanft zum Zielwert führen
-- Ohne neuen Wert seit 30 s: Zeiger auf 0 (man sieht, dass nichts mehr kommt)
+- Der letzte Wert bleibt stehen, bis ein neuer kommt (kein Timeout)
 
 ## Mac-App (Swift, SwiftUI)
 
@@ -65,8 +65,8 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 ### Einstellungen
 
 - Aktive Datenquelle; Einstellungen jeder Quelle bleiben beim Umschalten erhalten
-- Welcher Wert der Quelle den Zeiger steuert (z. B. 5 Stunden oder Woche)
-- Glättung des Zeigers beim Umschalten
+- Welcher Wert der Quelle den Zeiger steuert (bei Claude: 5 Stunden oder Woche, Standard ist die Woche)
+- Glättung des Zeigers: Auswahl „Sehr ruhig“, „Mittel“ oder „Schnell“ (siehe Zeiger)
 - Updateintervall je Quelle: „Automatisch“ oder fest
 - Geheimnisse (API-Keys) im Schlüsselbund, alles andere in `UserDefaults`
 
@@ -94,7 +94,7 @@ struct Metric {
 
 Die App kümmert sich für alle Quellen gemeinsam um Takt, Wartezeiten, Cache, Umrechnung (linear/log), Anzeige und Nano. Eine Quelle „Befehl ausführen, Zahl lesen“ kann später eigene Skripte ohne Neubau anbinden.
 
-Reihenfolge: Claude, dann OpenAI, Google (Antigravity, `agy usage --json`), OpenRouter, Systemwerte (Download, CPU, RAM), lokale Claude-Tokens.
+Reihenfolge: Claude, dann OpenAI, Systemwerte (Download, CPU, RAM), lokale Claude-Tokens. Google (Antigravity, `agy usage --json`) später, derzeit kein Abo. OpenRouter entfällt.
 
 ### Claude-Abfrage
 
@@ -109,8 +109,16 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 
 ### Zeiger
 
-- Die App sendet den letzten Wert alle 10 s erneut, unabhängig vom Abfrageintervall
+- Die App sendet bei neuem Wert und nach jedem `READY`; beim Beenden sendet sie `0`
+- Bei Abfragefehlern bleibt der letzte Wert stehen, die Menüleiste zeigt `!`
 - Port selbst finden, nach Abziehen und Ruhezustand neu verbinden
+- Die gewählte Glättung speichern und nach jedem `READY` senden
+
+| Glättung in der GUI | Befehl | Verhalten am Zeiger (am Gerät erprobt) |
+|---|---|---|
+| Sehr ruhig | `g450` | sehr weich, kein Wippen |
+| Mittel (Standard) | `g300` | Mittelweg |
+| Schnell | `g200` | Minimum, darunter nicht anbieten |
 
 ## Schritte
 
@@ -124,6 +132,3 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 ## Offene Punkte
 
 - Welches Instrument ist es (Typ, Aufdruck)?
-- Was bedeutet „Glättung beim Umschalten“ genau?
-- Verhalten bei Fehlern: letzten Wert halten (Vorschlag) oder Zeiger auf 0?
-- Was sind 100 % bei OpenRouter (Tagesbudget oder Guthaben)?

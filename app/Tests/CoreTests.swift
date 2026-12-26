@@ -13,6 +13,17 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ClaudeSource.parse(Data("nope".utf8)).isEmpty)
     }
 
+    func testParseOpenAI() throws {
+        let reply = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1000600},"secondary":{"usedPercent":34,"windowDurationMins":10080,"resetsAt":null}}}}"#
+        let metrics = try OpenAISource.parse(Data(reply.utf8))
+        XCTAssertEqual(metrics.map(\.id), ["session", "week"])
+        XCTAssertEqual(metrics.map(\.value), [12, 34])
+        let free = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":43200},"secondary":null}}}"#
+        XCTAssertEqual(try OpenAISource.parse(Data(free.utf8)).map(\.id), ["month"])
+        let expired = #"{"id":2,"error":{"message":"GET x failed: 401 Unauthorized"}}"#
+        XCTAssertThrowsError(try OpenAISource.parse(Data(expired.utf8)))
+    }
+
     func testPercent() {
         XCTAssertEqual(Metric(id: "a", label: "", value: 25, range: 0...50).percent, 50)
         XCTAssertEqual(Metric(id: "a", label: "", value: 130).percent, 100)

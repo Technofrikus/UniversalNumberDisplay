@@ -108,6 +108,11 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 - Token abgelaufen: `claude` mit `/status` starten (noch zu prüfen: erneuert es zuverlässig, ohne Kontingent zu verbrauchen?), ersatzweise `claude -p "ping"`
 - Das Programm erneuert Tokens nie selbst
 
+### OpenAI-Abfrage
+
+- Über `codex app-server` (JSON-RPC, `account/rateLimits/read`); Codex verwaltet den Login selbst, die App liest keine Tokens
+- Programm aus der ChatGPT-App oder eigene Installation; Login mit `codex login`
+
 ### Zeiger
 
 - Die App sendet bei neuem Wert und nach jedem `READY`; beim Beenden sendet sie `0`

@@ -78,6 +78,8 @@ final class AppModel {
     }
 
     func start() {
+        // Ein beendetes Hilfsprogramm darf beim Schreiben nicht die App mitreißen.
+        signal(SIGPIPE, SIG_IGN)
         nano.onState = { [weak self] state in
             Task { @MainActor in self?.nanoState = state }
         }
@@ -105,7 +107,8 @@ final class AppModel {
     }
 
     private func push() {
-        nano.update(percent: metric?.percent, smoothing: smoothing, port: port)
+        // Ohne Daten auf 0, damit nicht der Wert einer anderen Quelle stehen bleibt.
+        nano.update(percent: metric?.percent ?? 0, smoothing: smoothing, port: port)
     }
 
     private var activityChecked = Date.distantPast

@@ -10,17 +10,32 @@ struct SystemSource: DataSource {
                          (id: "cpu", label: "Prozessor"), (id: "ram", label: "Arbeitsspeicher"),
                          (id: "pressure", label: "Speicherdruck")]
     let settingsSections = [SettingSection(
-        title: "Netzwerk",
-        footer: "Höchstwerte entsprechen 100 %. Logarithmisch reicht die Skala über drei Zehnerstufen, bei 1000 Mbit/s also 1 – 10 – 100 – 1000.",
-        fields: [SettingField(key: "maxDownMbit", label: "Höchster Download (Mbit/s)", kind: .number(default: 800)),
-                 SettingField(key: "maxUpMbit", label: "Höchster Upload (Mbit/s)", kind: .number(default: 400)),
-                 SettingField(key: "log", label: "Logarithmische Skala", kind: .toggle(default: true))])]
+        title: "Skala",
+        footer: "Logarithmisch reicht die Skala über drei Zehnerstufen, bei 1000 Mbit/s also 1 – 10 – 100 – 1000.",
+        fields: [SettingField(key: "maxDownMbit", label: "100 % entspricht",
+                              kind: .number(default: 800, unit: "Mbit/s"), metrics: ["download"]),
+                 SettingField(key: "maxUpMbit", label: "100 % entspricht",
+                              kind: .number(default: 400, unit: "Mbit/s"), metrics: ["upload"]),
+                 SettingField(key: "log", label: "Logarithmisch",
+                              kind: .toggle(default: false), metrics: ["download", "upload"])])]
 
     private let sampler = SystemSampler()
 
+    /// In der Menüleiste ist wenig Platz: „M“ statt „Mbit/s“.
+    func menuTitle(_ metrics: [Metric], selected: Metric) -> String {
+        selected.valueText.replacing("Mbit/s", with: "M")
+    }
+
+    /// Mindestens dreistellig, falls der Höchstwert niedrig eingestellt ist.
+    func widestMenuTitle(selected: Metric) -> String? {
+        let widest = Metric(id: selected.id, label: selected.label,
+                            value: max(selected.range.upperBound.rounded(), 100), unit: selected.unit)
+        return menuTitle([], selected: widest)
+    }
+
     func fetch(_ settings: SourceSettings) async throws -> [Metric] {
         let load = try await sampler.load()
-        let logarithmic = settings.flag("log", default: true)
+        let logarithmic = settings.flag("log", default: false)
         func rate(_ id: String, _ label: String, _ bytes: Double, _ key: String, _ fallback: Double) -> Metric {
             Metric(id: id, label: label, value: bytes * 8 / 1_000_000,
                    range: 0...max(settings.number(key, default: fallback), 0.001),

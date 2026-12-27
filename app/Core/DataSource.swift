@@ -24,6 +24,12 @@ struct Metric: Codable, Equatable, Identifiable, Sendable {
         let number = value.formatted(.number.precision(.fractionLength(0...digits)))
         return unit == "%" ? "\(number) %" : "\(number) \(unit)"
     }
+
+    /// Wert und, falls bekannt, die Zeit bis zum Zurücksetzen.
+    var detailText: String {
+        guard let resetsAt, resetsAt > Date() else { return valueText }
+        return "\(valueText) – Reset in \(Schedule.remaining(until: resetsAt, from: Date()))"
+    }
 }
 
 /// Abo-Limits eines Dienstes: in der Menüleiste stehen die ersten beiden Fenster.
@@ -38,21 +44,23 @@ extension LimitSource {
     }
 }
 
-/// Beschreibt ein Feld der Einstellungsseite einer Quelle.
+/// Beschreibt ein Feld der Einstellungen einer Quelle.
 struct SettingField: Identifiable, Sendable {
     enum Kind: Sendable {
-        case slider(ClosedRange<Double>, default: Double)
         case toggle(default: Bool)
-        case number(default: Double)
-        case text
+        case number(default: Double, unit: String)
+        /// Pfad zu einem Programm; leer heißt automatisch suchen.
+        case file
     }
     let key: String
     let label: String
     let kind: Kind
+    /// Messwerte, für die das Feld gilt; leer heißt für alle.
+    var metrics: Set<String> = []
     var id: String { key }
 }
 
-/// Ein Abschnitt der Einstellungsseite; jede Quelle bringt ihre eigenen mit.
+/// Ein Abschnitt der Einstellungen; jede Quelle bringt ihre eigenen mit.
 struct SettingSection: Identifiable, Sendable {
     let title: String
     var footer: String? = nil
@@ -82,7 +90,7 @@ enum SourceError: Error, Equatable {
 protocol DataSource: Sendable {
     var id: String { get }
     var name: String { get }
-    /// SF Symbol für die Seitenleiste der Einstellungen.
+    /// SF Symbol für die Auswahl in den Einstellungen.
     var symbol: String { get }
     var defaultMetricID: String { get }
     var settingsSections: [SettingSection] { get }
@@ -90,13 +98,18 @@ protocol DataSource: Sendable {
     var metricChoices: [(id: String, label: String)] { get }
     /// Kürzester erlaubter Abstand zwischen automatischen Abfragen.
     var minimumInterval: TimeInterval { get }
-    /// Takt bei „Automatisch“; `nil` richtet sich danach, ob gerade gearbeitet wird.
+    /// Intervall bei „Automatisch“; `nil` richtet sich danach, ob gerade gearbeitet wird.
     var automaticInterval: TimeInterval? { get }
-    /// Wählbare Takte in Sekunden.
+    /// Wählbare Intervalle in Sekunden.
     var intervalOptions: [TimeInterval] { get }
     func menuTitle(_ metrics: [Metric], selected: Metric) -> String
+    /// Breitester üblicher Text: So viel Platz bleibt in der Menüleiste reserviert, damit sich
+    /// bei laufend wechselnden Werten nichts verschiebt. `nil`: Breite folgt dem Text.
+    func widestMenuTitle(selected: Metric) -> String?
     /// Ordner, deren Änderungen bedeuten, dass gerade gearbeitet wird.
     var activityDirectories: [URL] { get }
+    /// Programm, das in diese Ordner schreibt.
+    var activityName: String { get }
     func fetch(_ settings: SourceSettings) async throws -> [Metric]
 }
 
@@ -107,7 +120,9 @@ extension DataSource {
     var automaticInterval: TimeInterval? { 2 }
     var intervalOptions: [TimeInterval] { [1, 2, 5, 10] }
     func menuTitle(_ metrics: [Metric], selected: Metric) -> String { selected.valueText }
+    func widestMenuTitle(selected: Metric) -> String? { nil }
     /// Abgefragte Quellen (Dienste im Netz) haben Wartezeiten und einen Cache; die anderen laufen live.
     var isPolled: Bool { minimumInterval >= 60 }
     var activityDirectories: [URL] { [] }
+    var activityName: String { name }
 }

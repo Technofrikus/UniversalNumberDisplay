@@ -5,6 +5,15 @@ import os
 final class Nano: @unchecked Sendable {
     enum State: Equatable, Sendable {
         case disconnected, searching, notFound, connected(String)
+
+        var text: String {
+            switch self {
+            case .disconnected: "nicht verbunden"
+            case .searching: "wird gesucht …"
+            case .notFound: "an keinem Port gefunden"
+            case .connected: "verbunden"
+            }
+        }
     }
 
     // Alle Variablen werden nur auf `queue` verwendet.

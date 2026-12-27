@@ -21,6 +21,8 @@ final class AppModel {
     var activeID: String { didSet { defaults.set(activeID, forKey: "active"); changed() } }
     var smoothing: Int { didSet { defaults.set(smoothing, forKey: "smoothing"); push() } }
     var port: String { didSet { defaults.set(port, forKey: "port"); push() } }
+    /// Überschreibt den Zeiger, solange er in den Einstellungen geprüft wird.
+    var testValue: Double? { didSet { push() } }
     private var metricIDs: [String: String] { didSet { defaults.set(metricIDs, forKey: "metrics"); push() } }
     private var intervals: [String: Double] { didSet { defaults.set(intervals, forKey: "intervals") } }
     private var settings: [String: [String: String]] { didSet { defaults.set(settings, forKey: "settings") } }
@@ -31,7 +33,8 @@ final class AppModel {
     private var settingsChanged = false
 
     private init() {
-        activeID = defaults.string(forKey: "active") ?? "claude"
+        let active = defaults.string(forKey: "active")
+        activeID = SourceRegistry.all.first { $0.id == active }?.id ?? SourceRegistry.all[0].id
         smoothing = defaults.object(forKey: "smoothing") as? Int ?? 300
         port = defaults.string(forKey: "port") ?? ""
         metricIDs = defaults.dictionary(forKey: "metrics") as? [String: String] ?? [:]
@@ -69,7 +72,7 @@ final class AppModel {
     func setting(_ key: String, of source: any DataSource) -> String? { settings[source.id]?[key] }
     func setSetting(_ key: String, _ value: String, of source: any DataSource) {
         settings[source.id, default: [:]][key] = value
-        // Abgefragte Quellen warten auf ihren Takt, sonst droht „429“.
+        // Abgefragte Quellen warten auf ihr Intervall, sonst droht „429“.
         if source.id == self.source.id, !source.isPolled { settingsChanged = true }
     }
 
@@ -82,6 +85,8 @@ final class AppModel {
         let title = metric.map { source.menuTitle(state.metrics, selected: $0) } ?? "–"
         return state.error == nil ? title : title + " !"
     }
+
+    var widestMenuTitle: String? { metric.flatMap { source.widestMenuTitle(selected: $0) } }
 
     func start() {
         // Ein beendetes Hilfsprogramm darf beim Schreiben nicht die App mitreißen.
@@ -104,10 +109,14 @@ final class AppModel {
 
     func stop() { nano.shutdown() }
 
-    /// Klick auf „Jetzt abfragen“: ohne Rücksicht auf Takt und Sperre.
+    /// Klick auf „Jetzt abfragen“: ohne Rücksicht auf Intervall und Sperre.
     func refresh() { startFetch() }
 
-    /// Läuft nebenher, damit eine langsame Quelle den Takt der anderen nicht aufhält.
+    func isFetching(_ source: any DataSource) -> Bool { fetching.contains(source.id) }
+
+    func reconnect() { nano.reconnect() }
+
+    /// Läuft nebenher, damit eine langsame Quelle die anderen nicht aufhält.
     private func startFetch() { Task { await fetch() } }
 
     private func changed() {
@@ -117,7 +126,7 @@ final class AppModel {
 
     private func push() {
         // Ohne Daten auf 0, damit nicht der Wert einer anderen Quelle stehen bleibt.
-        nano.update(percent: metric?.percent ?? 0, smoothing: smoothing, port: port)
+        nano.update(percent: testValue ?? metric?.percent ?? 0, smoothing: smoothing, port: port)
     }
 
     private var activityChecked = Date.distantPast

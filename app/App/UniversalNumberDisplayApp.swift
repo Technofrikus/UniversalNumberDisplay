@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func windowClosed(_ notification: Notification) {
         let window = notification.object as? NSWindow
         if window?.identifier?.rawValue.contains("Settings") == true {
+            AppModel.shared.testValue = nil
             NSApp.setActivationPolicy(.accessory)
         }
     }

@@ -6,12 +6,13 @@ struct ClaudeSource: LimitSource {
     let name = "Claude"
     let symbol = "sparkles"
     let defaultMetricID = "week"
+    let activityName = "Claude Code"
     var activityDirectories: [URL] {
         [FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")]
     }
 
     let settingsSections = [SettingSection(
-        title: "Login",
+        title: "Zugang",
         footer: "Nutzt den Login von Claude Code. Ist er abgelaufen, erneuert Claude Code ihn selbst über /status. Der Ersatzweg schickt einen kurzen Prompt und verbraucht etwas Kontingent.",
         fields: [SettingField(key: "ping", label: "Ersatzweg mit Prompt erlauben", kind: .toggle(default: true))])]
 

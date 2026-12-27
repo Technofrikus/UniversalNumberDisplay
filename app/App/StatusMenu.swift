@@ -16,12 +16,38 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         super.init()
         menu.delegate = self
         item.menu = menu
+        item.button?.font = Self.font
         updateTitle()
+    }
+
+    /// Gleich breite Ziffern.
+    private static let font = NSFont.monospacedDigitSystemFont(
+        ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+
+    private static func width(_ title: String) -> CGFloat {
+        (title as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// Füllt links mit Leerzeichen in Ziffernbreite und danach mit schmalen auf. Der Knopf zentriert
+    /// seinen Text immer, so bleibt die Einheit trotzdem stehen.
+    private static func pad(_ title: String, to target: CGFloat) -> String {
+        var title = title
+        for space in ["\u{2007}", "\u{200A}"] {
+            while width(space + title) <= target { title = space + title }
+        }
+        return title
     }
 
     private func updateTitle() {
         withObservationTracking {
-            item.button?.title = model.menuTitle
+            guard let widest = model.widestMenuTitle else {
+                item.length = NSStatusItem.variableLength
+                item.button?.title = model.menuTitle
+                return
+            }
+            let title = Self.pad(model.menuTitle, to: Self.width(widest))
+            item.length = ceil(max(Self.width(widest), Self.width(title))) + 8
+            item.button?.title = title
         } onChange: { [weak self] in
             Task { @MainActor in self?.updateTitle() }
         }
@@ -74,7 +100,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func infoLines() -> [String] {
-        var lines = model.state.metrics.map(line)
+        var lines = model.state.metrics.map { "\($0.label): \($0.detailText)" }
         if let error = model.state.error { lines.append("⚠️ \(error)") }
         if let next = model.nextFetch, model.source.isPolled {
             lines.append("Nächste Abfrage: \(next.formatted(date: .omitted, time: .shortened))")
@@ -83,21 +109,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return lines
     }
 
-    private func line(_ metric: Metric) -> String {
-        var text = "\(metric.label): \(metric.valueText)"
-        if let reset = metric.resetsAt, reset > Date() {
-            text += " – Reset in \(Schedule.remaining(until: reset, from: Date()))"
-        }
-        return text
-    }
-
     private var nanoText: String {
-        switch model.nanoState {
-        case .disconnected: "Zeiger: nicht verbunden"
-        case .searching: "Zeiger: wird gesucht …"
-        case .notFound: "Zeiger: an keinem Port gefunden"
-        case .connected: "Zeiger: verbunden"
-        }
+        let text = "Zeiger: \(model.nanoState.text)"
+        return model.testValue == nil ? text : text + " (Testwert)"
     }
 
     private func entry(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

@@ -66,8 +66,10 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 
 ### Einstellungen
 
-- Ein Fenster mit nativer Seitenleiste: oben **Zeiger** (was für alle Quellen gilt: aktive Quelle, Anschluss, Glättung), darunter **Datenquellen** mit einer Seite je Quelle, auch wenn sie nicht aktiv ist
-- Jede Quellenseite: Zeigerwert (bei Claude 5 Stunden oder Woche, Standard Woche), Abfragetakt nur bei abgefragten Quellen, dazu eigene Abschnitte, die die Quelle selbst beschreibt (`settingsSections`)
+- Ein Fenster mit drei nativen Tabs
+- **Anzeige**: aktueller Zeigerstand, Datenquelle und direkt darunter alles, was zu ihr gehört: Wert (bei Claude Standard Woche), Intervall, „Jetzt abfragen“ bei abgefragten Quellen, dazu eigene Abschnitte, die die Quelle selbst beschreibt (`settingsSections`). Felder wie die Skala erscheinen nur bei passenden Werten (Download, Upload)
+- **Gerät**: Verbindungsstatus, Anschluss, Glättung, Zeiger prüfen (Testwert, endet beim Schließen des Fensters)
+- **Allgemein**: Beim Anmelden öffnen, Version
 - Einstellungen jeder Quelle bleiben beim Umschalten erhalten
 - Glättung: Auswahl „Sehr ruhig“, „Mittel“ oder „Schnell“ (siehe Zeiger)
 - Geheimnisse (API-Keys) im Schlüsselbund (noch nicht gebraucht), alles andere in `UserDefaults`
@@ -80,7 +82,7 @@ Keine nachladbaren Plugins. Jede Quelle ist eine Swift-Datei, die ein gemeinsame
 protocol DataSource {
     var id: String { get }
     var name: String { get }
-    var settingsSections: [SettingSection] { get } // eigene Abschnitte der Einstellungsseite
+    var settingsSections: [SettingSection] { get } // eigene Abschnitte der Einstellungen
     var minimumInterval: Duration { get }
     func fetch(_ settings: SourceSettings) async throws -> [Metric]
 }
@@ -94,7 +96,7 @@ struct Metric {
 }
 ```
 
-Die App kümmert sich für alle Quellen gemeinsam um Takt, Wartezeiten, Cache, Umrechnung (linear/log), Anzeige und Nano. Eine Quelle „Befehl ausführen, Zahl lesen“ kann später eigene Skripte ohne Neubau anbinden.
+Die App kümmert sich für alle Quellen gemeinsam um Intervall, Wartezeiten, Cache, Umrechnung (linear/log), Anzeige und Nano. Eine Quelle „Befehl ausführen, Zahl lesen“ kann später eigene Skripte ohne Neubau anbinden.
 
 Reihenfolge: Claude, dann OpenAI, Systemwerte (Download, CPU, RAM). Google (Antigravity, `agy usage --json`) später, derzeit kein Abo. OpenRouter entfällt.
 
@@ -104,7 +106,7 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 
 - Token aus dem Schlüsselbund (`Claude Code-credentials`), `GET https://api.anthropic.com/api/oauth/usage` mit `anthropic-beta: oauth-2025-04-20` (undokumentiert, kann sich ändern)
 - Nach „429“ die Wartezeit aus `Retry-After` befolgen, sonst 5 Minuten, bei Wiederholung länger; über Neustarts merken
-- Takt „Automatisch“: etwa 5 Minuten, solange sich `~/.claude/projects/` ändert, sonst seltener (auszuprobieren)
+- Intervall „Automatisch“: etwa 5 Minuten, solange sich `~/.claude/projects/` ändert, sonst seltener (auszuprobieren)
 - Nach dem Zurücksetzen eines Fensters sofort neu fragen
 - Token abgelaufen: `claude` mit `/status` starten (noch zu prüfen: erneuert es zuverlässig, ohne Kontingent zu verbrauchen?), ersatzweise `claude -p "ping"`
 - Das Programm erneuert Tokens nie selbst
@@ -137,8 +139,8 @@ Die Systemwerte laufen live (1–30 s, je Quelle einstellbar) ohne Cache; Abo-Li
 2. ~~Kalibrieren~~: gedruckte Skala am Gerät angepasst, `CAL` bleibt linear.
 3. ~~App-Gerüst: Menüleiste, Einstellungen, Verbindung zum Nano.~~
 4. ~~Claude-Quelle~~ (Token-Erneuerung noch im Betrieb zu prüfen).
-5. ~~Weitere Quellen~~: OpenAI, System (Download und Upload in Mbit/s, CPU, RAM, Speicherdruck; Netzwerk logarithmisch über drei Zehnerstufen). Google später.
-6. Komfort: Autostart, Gehäuse.
+5. ~~Weitere Quellen~~: OpenAI, System (Download und Upload in Mbit/s, CPU, RAM, Speicherdruck; Netzwerk wahlweise logarithmisch über drei Zehnerstufen, Standard linear). Google später.
+6. Komfort: ~~Autostart~~, Gehäuse.
 
 ## Offene Punkte
 

@@ -30,6 +30,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Metric(id: "a", label: "", value: .nan).percent, 0)
     }
 
+    func testSystemMenuTitle() {
+        func metric(_ value: Double, max: Double) -> Metric {
+            Metric(id: "download", label: "", value: value, range: 0...max, unit: "Mbit/s")
+        }
+        let source = SystemSource()
+        XCTAssertEqual(source.menuTitle([], selected: metric(96, max: 800)), "96 M")
+        XCTAssertEqual(source.widestMenuTitle(selected: metric(3, max: 800)), "800 M")
+        XCTAssertEqual(source.widestMenuTitle(selected: metric(3, max: 40)), "100 M")
+        XCTAssertEqual(source.widestMenuTitle(selected: Metric(id: "cpu", label: "", value: 7)), "100 %")
+    }
+
     func testInterval() {
         XCTAssertEqual(Schedule.interval(fixed: 0, minimum: 300, lastActivity: now - 60, now: now), 300)
         XCTAssertEqual(Schedule.interval(fixed: 0, minimum: 300, lastActivity: now - 3600, now: now), 1200)

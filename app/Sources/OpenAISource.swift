@@ -7,13 +7,14 @@ struct OpenAISource: LimitSource {
     let name = "OpenAI"
     let symbol = "bubble.left.and.text.bubble.right"
     let defaultMetricID = "week"
+    let activityName = "Codex"
     var activityDirectories: [URL] {
         [FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex/sessions")]
     }
     let settingsSections = [SettingSection(
-        title: "Login",
+        title: "Zugang",
         footer: "Nutzt das Codex-Programm aus der ChatGPT-App oder eine eigene Installation. Anmelden im Terminal mit „codex login“.",
-        fields: [SettingField(key: "path", label: "Pfad zu codex (leer = suchen)", kind: .text)])]
+        fields: [SettingField(key: "path", label: "Codex-Programm", kind: .file)])]
 
     private static let candidates = [
         "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",

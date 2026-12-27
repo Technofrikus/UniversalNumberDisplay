@@ -1,11 +1,11 @@
 import Foundation
 
 /// Claude-Abo-Limit. Liest den Login von Claude Code und erneuert Tokens nie selbst.
-struct ClaudeSource: DataSource {
+struct ClaudeSource: LimitSource {
     let id = "claude"
     let name = "Claude"
+    let symbol = "sparkles"
     let defaultMetricID = "week"
-    let minimumInterval: TimeInterval = 5 * 60
     var activityDirectories: [URL] {
         [FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")]
     }

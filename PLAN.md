@@ -55,7 +55,9 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 
 ### Rahmen
 
-- Menüleisten-App ohne Dock-Symbol (`MenuBarExtra`, `LSUIElement`)
+- Menüleisten-App ohne Dock-Symbol (`NSStatusItem` mit `NSMenu`, `LSUIElement`). `MenuBarExtra` baut das offene Menü bei jedem neuen Wert neu auf und schließt dabei Untermenüs
+- Solange das Einstellungsfenster offen ist, erscheint die App in Cmd-Tab und Dock
+- App-Icon (Skala und Zeiger) erzeugt `swift tools/icon.swift`
 - Ohne App-Sandbox: liest Schlüsselbund und `~/.claude`, startet `claude`
 - Signiert mit eigenem Zertifikat (Developer ID, Vorschlag)
 - Projekt wird mit XcodeGen erzeugt
@@ -64,8 +66,7 @@ Gemessen am 26.12.2026: Bei 100 % steht der Zeiger über USB bei etwa 91 % der O
 
 ### Einstellungen
 
-- Reiter **Zeiger**: was für alle Quellen gilt (aktive Quelle, Anschluss, Glättung)
-- Reiter **Datenquellen**: links die Quellen, rechts die Seite der ausgewählten, auch wenn sie nicht aktiv ist
+- Ein Fenster mit nativer Seitenleiste: oben **Zeiger** (was für alle Quellen gilt: aktive Quelle, Anschluss, Glättung), darunter **Datenquellen** mit einer Seite je Quelle, auch wenn sie nicht aktiv ist
 - Jede Quellenseite: Zeigerwert (bei Claude 5 Stunden oder Woche, Standard Woche), Abfragetakt nur bei abgefragten Quellen, dazu eigene Abschnitte, die die Quelle selbst beschreibt (`settingsSections`)
 - Einstellungen jeder Quelle bleiben beim Umschalten erhalten
 - Glättung: Auswahl „Sehr ruhig“, „Mittel“ oder „Schnell“ (siehe Zeiger)
@@ -95,7 +96,7 @@ struct Metric {
 
 Die App kümmert sich für alle Quellen gemeinsam um Takt, Wartezeiten, Cache, Umrechnung (linear/log), Anzeige und Nano. Eine Quelle „Befehl ausführen, Zahl lesen“ kann später eigene Skripte ohne Neubau anbinden.
 
-Reihenfolge: Claude, dann OpenAI, Systemwerte (Download, CPU, RAM), lokale Claude-Tokens. Google (Antigravity, `agy usage --json`) später, derzeit kein Abo. OpenRouter entfällt.
+Reihenfolge: Claude, dann OpenAI, Systemwerte (Download, CPU, RAM). Google (Antigravity, `agy usage --json`) später, derzeit kein Abo. OpenRouter entfällt.
 
 ### Claude-Abfrage
 
@@ -113,11 +114,15 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 - Über `codex app-server` (JSON-RPC, `account/rateLimits/read`); Codex verwaltet den Login selbst, die App liest keine Tokens
 - Programm aus der ChatGPT-App oder eigene Installation; Login mit `codex login`
 
+### Schnelle Quellen
+
+Die Systemwerte laufen live (1–30 s, je Quelle einstellbar) ohne Cache; Abo-Limits bleiben bei 5 Minuten aufwärts.
+
 ### Zeiger
 
 - Die App sendet bei neuem Wert und nach jedem `READY`; beim Beenden sendet sie `0`
 - Bei Abfragefehlern bleibt der letzte Wert stehen, die Menüleiste zeigt `!`
-- Port selbst finden, nach Abziehen und Ruhezustand neu verbinden
+- Port selbst finden: bei „Automatisch“ alle seriellen Ports probieren (andere Geräte können dabei neu starten), der Zeiger meldet `READY` und `OK g…`; ohne Treffer nach 30 s oder bei neuem Port erneut. Nach Abziehen und Ruhezustand neu verbinden
 - Die gewählte Glättung speichern und nach jedem `READY` senden
 
 | Glättung in der GUI | Befehl | Verhalten am Zeiger (am Gerät erprobt) |
@@ -132,7 +137,7 @@ Ausgangspunkt ist das SwiftBar-Skript, ergänzt um Ideen aus CodexBar (MIT; bei 
 2. ~~Kalibrieren~~: gedruckte Skala am Gerät angepasst, `CAL` bleibt linear.
 3. ~~App-Gerüst: Menüleiste, Einstellungen, Verbindung zum Nano.~~
 4. ~~Claude-Quelle~~ (Token-Erneuerung noch im Betrieb zu prüfen).
-5. Weitere Quellen.
+5. ~~Weitere Quellen~~: OpenAI, System (Download und Upload in Mbit/s, CPU, RAM, Speicherdruck; Netzwerk logarithmisch über drei Zehnerstufen). Google später.
 6. Komfort: Autostart, Gehäuse.
 
 ## Offene Punkte

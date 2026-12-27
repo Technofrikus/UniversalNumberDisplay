@@ -1,3 +1,4 @@
 enum SourceRegistry {
-    static let all: [any DataSource] = [ClaudeSource(), OpenAISource(), TestValueSource()]
+    static let all: [any DataSource] = [ClaudeSource(), OpenAISource(),
+                                      SystemSource(), TestValueSource()]
 }

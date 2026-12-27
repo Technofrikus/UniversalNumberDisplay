@@ -4,7 +4,7 @@ import os
 /// Verbindung zum Zeiger. Hält Wert und Glättung auf dem Nano aktuell und verbindet sich selbst neu.
 final class Nano: @unchecked Sendable {
     enum State: Equatable, Sendable {
-        case disconnected, needsPort, connected(String)
+        case disconnected, searching, notFound, connected(String)
     }
 
     // Alle Variablen werden nur auf `queue` verwendet.
@@ -19,6 +19,11 @@ final class Nano: @unchecked Sendable {
     private var sentPercent: Double?
     private var lastSend = Date.distantPast
     private var state = State.disconnected
+    /// Zuletzt gefundener Port, wird zuerst probiert.
+    private var lastPort: String?
+    /// Nach erfolgloser Suche warten, damit fremde Geräte nicht ständig neu starten.
+    private var failedPorts: [String] = []
+    private var retryAfter = Date.distantPast
     var onState: (@Sendable (State) -> Void)?
 
     func start() {
@@ -33,7 +38,10 @@ final class Nano: @unchecked Sendable {
 
     func update(percent: Double?, smoothing: Int, port: String) {
         queue.async {
-            if port != self.chosenPort { self.disconnect() }
+            if port != self.chosenPort {
+                self.disconnect()
+                self.retryAfter = .distantPast
+            }
             self.chosenPort = port
             self.percent = percent
             self.smoothing = smoothing
@@ -41,7 +49,12 @@ final class Nano: @unchecked Sendable {
         }
     }
 
-    func reconnect() { queue.async { self.disconnect() } }
+    func reconnect() {
+        queue.async {
+            self.disconnect()
+            self.retryAfter = .distantPast
+        }
+    }
 
     /// Beim Beenden: Zeiger auf 0.
     func shutdown() {
@@ -56,6 +69,14 @@ final class Nano: @unchecked Sendable {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: "/dev")) ?? []
         return names.filter { $0.hasPrefix("cu.usbserial") || $0.hasPrefix("cu.usbmodem") }
             .sorted().map { "/dev/" + $0 }
+    }
+
+    /// Ports in der Reihenfolge, in der sie probiert werden: ein gewählter allein,
+    /// bei „Automatisch“ alle, den zuletzt erfolgreichen zuerst.
+    static func candidates(available: [String], chosen: String, last: String?) -> [String] {
+        if available.contains(chosen) { return [chosen] }
+        guard let last, available.contains(last) else { return available }
+        return [last] + available.filter { $0 != last }
     }
 
     private func sync() {
@@ -75,31 +96,45 @@ final class Nano: @unchecked Sendable {
 
     private func connect() {
         let ports = Self.availablePorts()
-        // Ein fremdes Gerät nicht ungefragt öffnen: das kann es neu starten.
-        let port: String
-        if ports.contains(chosenPort) {
-            port = chosenPort
-        } else if ports.count == 1 {
-            port = ports[0]
-        } else {
-            return set(ports.isEmpty ? .disconnected : .needsPort)
+        guard !ports.isEmpty else { return set(.disconnected) }
+        // Ein neu angesteckter Port wird sofort probiert.
+        guard ports != failedPorts || Date() >= retryAfter else { return }
+        // Beim erneuten Versuch bleibt „nicht gefunden“ stehen.
+        if state != .notFound { set(.searching) }
+        for port in Self.candidates(available: ports, chosen: chosenPort, last: lastPort) {
+            guard open(port: port) else { continue }
+            lastPort = port
+            failedPorts = []
+            log.info("verbunden mit \(port, privacy: .public)")
+            return set(.connected(port))
         }
-        let fd = open(port, O_RDWR | O_NOCTTY | O_NONBLOCK)
-        guard fd >= 0 else { return set(.disconnected) }
+        failedPorts = ports
+        retryAfter = Date().addingTimeInterval(30)
+        set(.notFound)
+    }
+
+    /// Öffnet den Port und prüft, ob dort der Zeiger antwortet.
+    private func open(port: String) -> Bool {
+        let fd = Darwin.open(port, O_RDWR | O_NOCTTY | O_NONBLOCK)
+        guard fd >= 0 else { return false }
         var options = termios()
         guard ioctl(fd, TIOCEXCL) == 0, tcgetattr(fd, &options) == 0 else {
             close(fd)
-            return set(.disconnected)
+            return false
         }
         cfmakeraw(&options)
         cfsetspeed(&options, speed_t(B115200))
         options.c_cflag |= tcflag_t(CLOCAL | CREAD)
         tcsetattr(fd, TCSANOW, &options)
         descriptor = fd
-        // Das Öffnen startet den Nano neu.
-        guard readLine(timeout: 4) == "READY" else { return disconnect() }
-        log.info("verbunden mit \(port, privacy: .public)")
-        set(.connected(port))
+        // Das Öffnen startet den Nano neu. Auf die Glättung muss er mit „OK g…“ antworten.
+        if readLine(timeout: 4) == "READY", send("g\(smoothing)", expecting: "OK g") {
+            sentSmoothing = smoothing
+            return true
+        }
+        close(fd)
+        descriptor = -1
+        return false
     }
 
     private func disconnect() {
@@ -116,10 +151,10 @@ final class Nano: @unchecked Sendable {
         onState?(new)
     }
 
-    private func send(_ line: String) -> Bool {
+    private func send(_ line: String, expecting prefix: String = "OK") -> Bool {
         let bytes = Array((line + "\n").utf8)
         guard write(descriptor, bytes, bytes.count) == bytes.count,
-              let reply = readLine(timeout: 1), reply.hasPrefix("OK") else {
+              let reply = readLine(timeout: 1), reply.hasPrefix(prefix) else {
             log.error("keine Bestätigung für \(line, privacy: .public)")
             return false
         }

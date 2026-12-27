@@ -4,7 +4,9 @@ import Foundation
 struct TestValueSource: DataSource {
     let id = "test"
     let name = "Testwert"
+    let symbol = "slider.horizontal.3"
     let defaultMetricID = "value"
+    let intervalOptions: [TimeInterval] = []
     let settingsSections = [SettingSection(
         title: "Testwert",
         footer: "Der Zeiger folgt dem Regler sofort.",

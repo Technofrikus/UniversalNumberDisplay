@@ -7,11 +7,34 @@ struct Metric: Codable, Equatable, Identifiable, Sendable {
     let value: Double
     var range: ClosedRange<Double> = 0...100
     var resetsAt: Date? = nil
+    var unit = "%"
+    /// Drei Dekaden bis zum Höchstwert, damit kleine Werte sichtbar bleiben.
+    var logarithmic = false
 
     var percent: Double {
         let span = range.upperBound - range.lowerBound
         guard span > 0, value.isFinite else { return 0 }
-        return min(max((value - range.lowerBound) / span * 100, 0), 100)
+        var share = (value - range.lowerBound) / span
+        if logarithmic { share = share > 0 ? 1 + log10(share) / 3 : 0 }
+        return min(max(share * 100, 0), 100)
+    }
+
+    var valueText: String {
+        let digits = abs(value) < 10 && unit != "%" ? 1 : 0
+        let number = value.formatted(.number.precision(.fractionLength(0...digits)))
+        return unit == "%" ? "\(number) %" : "\(number) \(unit)"
+    }
+}
+
+/// Abo-Limits eines Dienstes: in der Menüleiste stehen die ersten beiden Fenster.
+protocol LimitSource: DataSource {}
+
+extension LimitSource {
+    var minimumInterval: TimeInterval { 5 * 60 }
+    var automaticInterval: TimeInterval? { nil }
+    var intervalOptions: [TimeInterval] { [5 * 60, 10 * 60, 15 * 60, 30 * 60] }
+    func menuTitle(_ metrics: [Metric], selected: Metric) -> String {
+        metrics.prefix(2).map { "\(Int($0.percent.rounded()))%" }.joined(separator: "/")
     }
 }
 
@@ -20,6 +43,7 @@ struct SettingField: Identifiable, Sendable {
     enum Kind: Sendable {
         case slider(ClosedRange<Double>, default: Double)
         case toggle(default: Bool)
+        case number(default: Double)
         case text
     }
     let key: String
@@ -41,7 +65,7 @@ struct SourceSettings: Sendable {
     var values: [String: String] = [:]
 
     func number(_ key: String, default fallback: Double) -> Double {
-        values[key].flatMap(Double.init) ?? fallback
+        values[key].flatMap { Double($0.replacing(",", with: ".")) } ?? fallback
     }
 
     func flag(_ key: String, default fallback: Bool) -> Bool {
@@ -58,10 +82,19 @@ enum SourceError: Error, Equatable {
 protocol DataSource: Sendable {
     var id: String { get }
     var name: String { get }
+    /// SF Symbol für die Seitenleiste der Einstellungen.
+    var symbol: String { get }
     var defaultMetricID: String { get }
     var settingsSections: [SettingSection] { get }
+    /// Werte, zwischen denen man für den Zeiger wählen kann, falls sie schon vorab feststehen.
+    var metricChoices: [(id: String, label: String)] { get }
     /// Kürzester erlaubter Abstand zwischen automatischen Abfragen.
     var minimumInterval: TimeInterval { get }
+    /// Takt bei „Automatisch“; `nil` richtet sich danach, ob gerade gearbeitet wird.
+    var automaticInterval: TimeInterval? { get }
+    /// Wählbare Takte in Sekunden.
+    var intervalOptions: [TimeInterval] { get }
+    func menuTitle(_ metrics: [Metric], selected: Metric) -> String
     /// Ordner, deren Änderungen bedeuten, dass gerade gearbeitet wird.
     var activityDirectories: [URL] { get }
     func fetch(_ settings: SourceSettings) async throws -> [Metric]
@@ -69,8 +102,12 @@ protocol DataSource: Sendable {
 
 extension DataSource {
     var settingsSections: [SettingSection] { [] }
+    var metricChoices: [(id: String, label: String)] { [] }
     var minimumInterval: TimeInterval { 1 }
-    /// Abgefragte Quellen haben Takt und Wartezeiten; die anderen reagieren sofort auf Einstellungen.
+    var automaticInterval: TimeInterval? { 2 }
+    var intervalOptions: [TimeInterval] { [1, 2, 5, 10] }
+    func menuTitle(_ metrics: [Metric], selected: Metric) -> String { selected.valueText }
+    /// Abgefragte Quellen (Dienste im Netz) haben Wartezeiten und einen Cache; die anderen laufen live.
     var isPolled: Bool { minimumInterval >= 60 }
     var activityDirectories: [URL] { [] }
 }

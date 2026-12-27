@@ -2,17 +2,38 @@ import SwiftUI
 
 struct SettingsView: View {
     let model: AppModel
+    @State private var selected: Page? = .needle
+
+    private enum Page: Hashable {
+        case needle, source(String)
+    }
 
     var body: some View {
-        TabView {
-            Tab("Zeiger", systemImage: "gauge.with.needle") {
-                NeedleSettingsView(model: model)
+        NavigationSplitView {
+            List(selection: $selected) {
+                Label("Zeiger", systemImage: "gauge.with.needle").tag(Page.needle)
+                Section("Datenquellen") {
+                    ForEach(SourceRegistry.all, id: \.id) { source in
+                        Label(source.name, systemImage: source.symbol)
+                            .badge(source.id == model.activeID ? Text("aktiv") : nil)
+                            .tag(Page.source(source.id))
+                    }
+                }
             }
-            Tab("Datenquellen", systemImage: "square.stack.3d.up") {
-                SourceListView(model: model)
+            .navigationSplitViewColumnWidth(200)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            if case .source(let id) = selected,
+               let source = SourceRegistry.all.first(where: { $0.id == id }) {
+                SourceSettingsView(model: model, source: source)
+                    .id(id)
+                    .navigationTitle(source.name)
+            } else {
+                NeedleSettingsView(model: model)
+                    .navigationTitle("Zeiger")
             }
         }
-        .frame(width: 620, height: 440)
+        .frame(width: 680, height: 460)
         .onAppear { NSApp.activate() }
     }
 }
@@ -50,36 +71,6 @@ private struct NeedleSettingsView: View {
     }
 }
 
-/// Links die Quellen, rechts die Einstellungen der ausgewählten.
-private struct SourceListView: View {
-    let model: AppModel
-    @State private var selected: String
-
-    init(model: AppModel) {
-        self.model = model
-        _selected = State(initialValue: model.activeID)
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            List(SourceRegistry.all, id: \.id, selection: $selected) { source in
-                HStack {
-                    Text(source.name)
-                    Spacer()
-                    if source.id == model.activeID {
-                        Image(systemName: "checkmark").accessibilityLabel("aktiv")
-                    }
-                }
-            }
-            .frame(width: 170)
-            Divider()
-            if let source = SourceRegistry.all.first(where: { $0.id == selected }) {
-                SourceSettingsView(model: model, source: source).id(source.id)
-            }
-        }
-    }
-}
-
 /// Gemeinsame Abschnitte plus die, die die Quelle selbst mitbringt.
 private struct SourceSettingsView: View {
     let model: AppModel
@@ -96,27 +87,34 @@ private struct SourceSettingsView: View {
                         Button("Diese Quelle anzeigen") { model.activeID = source.id }
                     }
                 }
-                if state.metrics.count > 1 {
+                if choices.count > 1 {
                     Picker("Wert", selection: Binding(
                         get: { model.metricID(of: source) },
                         set: { model.setMetricID($0, of: source) })
                     ) {
-                        ForEach(state.metrics) { Text($0.label).tag($0.id) }
+                        ForEach(choices, id: \.id) { Text($0.label).tag($0.id) }
                     }
                 }
                 if let error = state.error {
-                    Text("⚠️ \(error)")
+                    Label(error, systemImage: "exclamationmark.triangle")
                 }
             }
-            if source.isPolled {
-                Section("Abfrage") {
+            if !source.intervalOptions.isEmpty {
+                Section(source.isPolled ? "Abfrage" : "Aktualisierung") {
                     Picker("Takt", selection: Binding(
-                        get: { model.interval(of: source) },
+                        // Wo „Automatisch“ fest ist, steht dort gleich die Zeit.
+                        get: {
+                            let value = model.interval(of: source)
+                            return value == 0 ? source.automaticInterval ?? 0 : value
+                        },
                         set: { model.setInterval($0, of: source) })
                     ) {
-                        Text("Automatisch").tag(0.0)
-                        ForEach(intervals, id: \.self) {
-                            Text("alle \($0) Minuten").tag(Double($0 * 60))
+                        // Nur abgefragte Dienste ändern den Takt je nach Aktivität.
+                        if source.automaticInterval == nil {
+                            Text("Automatisch").tag(0.0)
+                        }
+                        ForEach(source.intervalOptions, id: \.self) {
+                            Text(intervalText($0)).tag($0)
                         }
                     }
                 }
@@ -136,8 +134,14 @@ private struct SourceSettingsView: View {
         .formStyle(.grouped)
     }
 
-    private var intervals: [Int] {
-        [1, 2, 5, 10, 15, 30].filter { Double($0 * 60) >= source.minimumInterval }
+    private var choices: [(id: String, label: String)] {
+        source.metricChoices.isEmpty
+            ? model.state(of: source).metrics.map { ($0.id, $0.label) }
+            : source.metricChoices
+    }
+
+    private func intervalText(_ seconds: TimeInterval) -> String {
+        seconds >= 60 ? "\(Int(seconds / 60)) min" : "\(Int(seconds)) s"
     }
 
     private func binding(_ key: String) -> Binding<String?> {
@@ -158,6 +162,10 @@ private struct SourceSettingsView: View {
             Toggle(field.label, isOn: Binding(
                 get: { value.wrappedValue.flatMap(Bool.init) ?? fallback },
                 set: { value.wrappedValue = String($0) }))
+        case .number(let fallback):
+            TextField(field.label, text: Binding(
+                get: { value.wrappedValue ?? String(Int(fallback)) },
+                set: { value.wrappedValue = $0 }))
         case .text:
             TextField(field.label, text: Binding(
                 get: { value.wrappedValue ?? "" },

@@ -27,7 +27,7 @@ final class AppModel {
 
     private let defaults = UserDefaults.standard
     private let nano = Nano()
-    private var fetching = false
+    private var fetching: Set<String> = []
     private var settingsChanged = false
 
     private init() {
@@ -36,7 +36,14 @@ final class AppModel {
         port = defaults.string(forKey: "port") ?? ""
         metricIDs = defaults.dictionary(forKey: "metrics") as? [String: String] ?? [:]
         intervals = defaults.dictionary(forKey: "intervals") as? [String: Double] ?? [:]
-        settings = defaults.dictionary(forKey: "settings") as? [String: [String: String]] ?? [:]
+        var saved = defaults.dictionary(forKey: "settings") as? [String: [String: String]] ?? [:]
+        // Höchstwerte im Netzwerk früher in MB/s, jetzt in Mbit/s.
+        for key in ["maxDown", "maxUp"] {
+            guard let old = saved["system"]?.removeValue(forKey: key),
+                  let bytes = Double(old.replacing(",", with: ".")) else { continue }
+            saved["system"]?["\(key)Mbit"] = String(format: "%g", bytes * 8)
+        }
+        settings = saved
         if let data = defaults.data(forKey: "states"),
            let saved = try? JSONDecoder().decode([String: SourceState].self, from: data) {
             states = saved
@@ -70,10 +77,9 @@ final class AppModel {
         state.metrics.first { $0.id == metricID } ?? state.metrics.first
     }
 
-    /// Wie im SwiftBar-Skript: `Session%/Woche%`, `!` bei Fehlern.
+    /// Die Quelle bestimmt den Text, `!` markiert Fehler.
     var menuTitle: String {
-        let values = state.metrics.prefix(2).map { "\(Int($0.percent.rounded()))%" }
-        let title = values.isEmpty ? "–" : values.joined(separator: "/")
+        let title = metric.map { source.menuTitle(state.metrics, selected: $0) } ?? "–"
         return state.error == nil ? title : title + " !"
     }
 
@@ -99,7 +105,10 @@ final class AppModel {
     func stop() { nano.shutdown() }
 
     /// Klick auf „Jetzt abfragen“: ohne Rücksicht auf Takt und Sperre.
-    func refresh() { Task { await fetch() } }
+    func refresh() { startFetch() }
+
+    /// Läuft nebenher, damit eine langsame Quelle den Takt der anderen nicht aufhält.
+    private func startFetch() { Task { await fetch() } }
 
     private func changed() {
         push()
@@ -120,28 +129,29 @@ final class AppModel {
         let now = Date()
         if settingsChanged {
             settingsChanged = false
-            return await fetch()
+            return startFetch()
         }
         let fixed = interval(of: source)
-        if fixed == 0, now.timeIntervalSince(activityChecked) >= 60 {
+        if source.automaticInterval == nil, fixed == 0, now.timeIntervalSince(activityChecked) >= 60 {
             activityChecked = now
             let directories = source.activityDirectories
             lastActivity = await Task.detached { Schedule.latestModification(in: directories) }.value
         }
-        let wait = Schedule.interval(fixed: fixed, minimum: source.minimumInterval,
-                                     lastActivity: lastActivity, now: now)
+        let wait = fixed > 0 ? max(fixed, source.minimumInterval)
+            : source.automaticInterval ?? Schedule.interval(
+                fixed: 0, minimum: source.minimumInterval, lastActivity: lastActivity, now: now)
         let next = Schedule.next(lastFetch: state.lastFetch, interval: wait,
                                  resets: state.metrics.compactMap(\.resetsAt),
                                  blockedUntil: state.blockedUntil, now: now)
-        nextFetch = next
-        if next <= now { await fetch() }
+        if source.isPolled, nextFetch != next { nextFetch = next }
+        // Spielraum, damit ein Sekundentakt nicht zu zwei Sekunden wird.
+        if next <= now.addingTimeInterval(0.2) { startFetch() }
     }
 
     private func fetch() async {
-        guard !fetching else { return }
-        fetching = true
-        defer { fetching = false }
         let source = source
+        guard fetching.insert(source.id).inserted else { return }
+        defer { fetching.remove(source.id) }
         var state = states[source.id] ?? SourceState()
         do {
             state.metrics = try await source.fetch(SourceSettings(values: settings[source.id] ?? [:]))
@@ -160,7 +170,7 @@ final class AppModel {
         }
         state.lastFetch = Date()
         states[source.id] = state
-        if let data = try? JSONEncoder().encode(states) { defaults.set(data, forKey: "states") }
+        if source.isPolled, let data = try? JSONEncoder().encode(states) { defaults.set(data, forKey: "states") }
         push()
     }
 }

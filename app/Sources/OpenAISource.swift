@@ -2,11 +2,11 @@ import Foundation
 
 /// OpenAI-Abo-Limit (Codex). Fragt das Codex-Programm, das seinen Login selbst verwaltet und erneuert;
 /// die App liest keine Tokens.
-struct OpenAISource: DataSource {
+struct OpenAISource: LimitSource {
     let id = "openai"
     let name = "OpenAI"
+    let symbol = "bubble.left.and.text.bubble.right"
     let defaultMetricID = "week"
-    let minimumInterval: TimeInterval = 5 * 60
     var activityDirectories: [URL] {
         [FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex/sessions")]
     }

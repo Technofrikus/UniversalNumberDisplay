@@ -43,10 +43,28 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Schedule.next(lastFetch: now, interval: 300, resets: [now + 100], blockedUntil: now + 900, now: now), now + 900)
     }
 
+    func testLogarithmic() {
+        func percent(_ value: Double) -> Double {
+            Metric(id: "a", label: "", value: value, range: 0...100, logarithmic: true).percent
+        }
+        XCTAssertEqual(percent(100), 100, accuracy: 0.001)
+        XCTAssertEqual(percent(10), 66.667, accuracy: 0.001)
+        XCTAssertEqual(percent(0.1), 0, accuracy: 0.001)
+        XCTAssertEqual(percent(0), 0)
+    }
+
     func testRemaining() {
         XCTAssertEqual(Schedule.remaining(until: now + 2 * 86400 + 5 * 3600, from: now), "2d 5h")
         XCTAssertEqual(Schedule.remaining(until: now + 3 * 3600 + 720, from: now), "3h 12m")
         XCTAssertEqual(Schedule.remaining(until: now - 60, from: now), "0m")
+    }
+
+    func testPortCandidates() {
+        let ports = ["/dev/cu.usbmodem1", "/dev/cu.usbserial-2"]
+        XCTAssertEqual(Nano.candidates(available: ports, chosen: "", last: nil), ports)
+        XCTAssertEqual(Nano.candidates(available: ports, chosen: "", last: ports[1]), [ports[1], ports[0]])
+        XCTAssertEqual(Nano.candidates(available: ports, chosen: ports[1], last: ports[0]), [ports[1]])
+        XCTAssertEqual(Nano.candidates(available: ports, chosen: "/dev/cu.weg", last: "/dev/cu.alt"), ports)
     }
 
     func testBackoff() {

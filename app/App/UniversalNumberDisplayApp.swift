@@ -3,23 +3,35 @@ import SwiftUI
 @main
 struct UniversalNumberDisplayApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    private let model = AppModel.shared
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuView(model: model)
-        } label: {
-            Text(model.menuTitle)
-        }
         Settings {
-            SettingsView(model: model)
+            SettingsView(model: AppModel.shared)
         }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusMenu: StatusMenu?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        statusMenu = StatusMenu(model: AppModel.shared)
         AppModel.shared.start()
+        observeSettingsWindow()
+    }
+
+    /// Nach dem Schließen der Einstellungen ist die App wieder nur in der Menüleiste.
+    private func observeSettingsWindow() {
+        NotificationCenter.default.addObserver(self, selector: #selector(windowClosed),
+                                               name: NSWindow.willCloseNotification, object: nil)
+    }
+
+    @objc private func windowClosed(_ notification: Notification) {
+        let window = notification.object as? NSWindow
+        if window?.identifier?.rawValue.contains("Settings") == true {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

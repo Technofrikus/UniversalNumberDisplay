@@ -7,7 +7,7 @@
 // Glaettung zum Ausprobieren: "g150" (Zeitkonstante in ms, 0 = Sprung)
 
 const uint8_t METER_PIN = 9;                // OC1A, Timer1
-const uint16_t PWM_TOP = 16383;             // 14 Bit, ca. 977 Hz
+const uint16_t PWM_TOP = 511;               // 9 Bit, 31.25 kHz bei 16 MHz
 const unsigned long STEP_MS = 10;           // Takt der Zeigerbewegung
 
 // Kalibrierung: PWM-Aussteuerung (%) fuer die Anzeige 0, 25, 50, 75, 100 %

@@ -13,7 +13,7 @@ Der Nano gibt 5 V aus. Die Spannung wird per PWM erzeugt: Das Signal schaltet sc
 ### Board: Arduino Nano (klassisch, ATmega328P)
 
 - 5-V-Logik: kein Pegelwandler nötig
-- PWM an D9 über Timer1 mit hoher Auflösung (statt der 8 Bit von `analogWrite`)
+- PWM an D9 über Timer1 mit 31,25 kHz und 9 Bit Auflösung, um hörbares Fiepen zu vermeiden
 - Gilt nicht für Nano 33 IoT, Nano 33 BLE und Nano ESP32, die arbeiten mit 3,3 V
 - ESP32-C3 bleibt die Alternative, falls später WLAN gewünscht ist (dann mit Pegelwandler 74AHCT125)
 

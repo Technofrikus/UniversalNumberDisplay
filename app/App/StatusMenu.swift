@@ -14,6 +14,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     init(model: AppModel) {
         self.model = model
         super.init()
+        item.autosaveName = "UniversalNumberDisplay"
         menu.delegate = self
         item.menu = menu
         item.button?.font = Self.font
@@ -65,7 +66,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(submenu("Quelle", SourceRegistry.all.map { ($0.id, $0.name) },
                              selected: model.source.id, action: #selector(selectSource)))
         if model.state.metrics.count > 1 {
-            menu.addItem(submenu("Zeiger zeigt", model.state.metrics.map { ($0.id, $0.label) },
+            let selectedLabel = model.metric?.label ?? "–"
+            menu.addItem(submenu("Zeiger zeigt (\(selectedLabel))", model.state.metrics.map { ($0.id, $0.label) },
                                  selected: model.metric?.id, action: #selector(selectMetric)))
         }
         if model.source.isPolled {
@@ -100,13 +102,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func infoLines() -> [String] {
-        var lines = model.state.metrics.map { "\($0.label): \($0.detailText)" }
+        var lines = [pointerLine]
+        lines += model.state.metrics.map { "\($0.label): \($0.detailText)" }
         if let error = model.state.error { lines.append("⚠️ \(error)") }
         if let next = model.nextFetch, model.source.isPolled {
             lines.append("Nächste Abfrage: \(next.formatted(date: .omitted, time: .shortened))")
         }
         lines.append(nanoText)
         return lines
+    }
+
+    /// Zeigt im Hauptmenü ausdrücklich den Wert, der aktuell für den Zeiger ausgewählt ist.
+    private var pointerLine: String {
+        if let testValue = model.testValue {
+            return "Zeiger zeigt: Testwert \(Int(testValue.rounded())) %"
+        }
+        guard let metric = model.metric else { return "Zeiger zeigt: Noch keine Werte" }
+        return "Zeiger zeigt: \(metric.label)"
     }
 
     private var nanoText: String {

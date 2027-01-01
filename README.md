@@ -2,6 +2,8 @@
 
 Eine macOS-Menüleisten-App steuert über einen Arduino Nano ein analoges 0–5-V-Zeigerinstrument. Sie kann unter anderem Claude- und OpenAI-Nutzung sowie Systemwerte wie CPU, RAM und Netzwerkverkehr anzeigen.
 
+![Analoges Zeigerinstrument auf dem Schreibtisch](docs/images/zeigerinstrument.jpg)
+
 ## Hardware
 
 - Klassischer Arduino Nano mit ATmega328P und USB-Verbindung zum Mac
